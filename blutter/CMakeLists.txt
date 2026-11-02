@@ -202,4 +202,13 @@ include(CTest)
 if (BUILD_TESTING)
 	add_executable(blutter_closure_layout_test tests/test_closure_layout.cpp)
 	add_test(NAME closure_layout COMMAND blutter_closure_layout_test)
+
+	# Runs the Frida templates against a synthetic heap; needs Node.js but no
+	# Frida target, so it also validates the compact-pointer vs absolute-pointer
+	# pointer paths on any host.
+	find_program(BLUTTER_NODE_EXECUTABLE node)
+	if (BLUTTER_NODE_EXECUTABLE)
+		add_test(NAME frida_closure
+			COMMAND ${BLUTTER_NODE_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/test_frida_closure.js)
+	endif()
 endif()

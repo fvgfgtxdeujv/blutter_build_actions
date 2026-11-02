@@ -143,7 +143,7 @@ blutter_dartvm3.3.4_android_arm64 -i libapp.so -o out -p
 | `-p` / `--pseudo` | 每个函数追加 `// pseudo:` 伪代码注释 |
 | `-e` / `--exception` | 在汇编行旁标注 try/handler 归属，并生成 `asm/exceptions.txt` |
 | `-t` / `--types` | 在调用点追加恢复出的返回类型注释 |
-| `-j` / `--json` | 额外生成 `blutter_dump.json`（库/类/函数结构化导出，含 `schemaVersion`） |
+| `-j` / `--json` | 额外生成 `blutter_dump.json`（库/类/函数结构化导出，含 `schemaVersion`；闭包另带 `closureContextOffset`） |
 | `--json-split` | 配合 `-j`：每个库写一个 `blutter_dump.json.d/NNNN-<lib>.json`，主文件退化为索引（含 `"split": true`） |
 | `--strict` | 单个函数分析失败时立即中止（默认记录后继续，末尾打印 `Analyzed N functions, M failed`） |
 | `--jobs N` | 反汇编阶段使用 N 个线程（`0` 表示按 CPU 数自动，上限 8）；IL 转换仍在主线程串行，输出顺序不变 |
@@ -153,9 +153,12 @@ blutter_dartvm3.3.4_android_arm64 -i libapp.so -o out -p
 
 Frida 脚本会解析泛型实参：`List<int>`、`Map<String, int>` 等类型在实例字段的 key 中显示为 `off_18!List<int>@addr`，数组值非枚举地带上 `typeArguments` 属性；实例自身类型参数额外输出为 `typeArgs` 字段。
 
+Frida 脚本会解析闭包捕获的变量：dump 到闭包时先按 `ClosureContextOffsets` 取该函数的 context 偏移，再按 `Context.elements[]` 布局读出捕获值，沿 `Context.parent` 向上最多 4 层，输出形如 `Closure(fn_1156e4) {"ctx_0!Smi": 3}`；未捕获变量的闭包仍只输出 `Closure(fn_xxx)`。Dart 3.13 把 context 内联进变长 `Closure.elements[]`，因此偏移逐函数不同（旧版本是固定字段，回退用类表里的 `contextOffset`）。
+
 ## 其他
 
 - **版本兼容**：与官方 blutter 支持的 Dart 版本一致，下界为 Dart 2.14.x。其中 2.14.x 使用 no-analysis 变体（仅 dump Object Pool，不做反汇编分析），且因 Flutter <2.8 未启用压缩指针，产物为 `_no-compressed-ptrs_no-analysis`；3.0~3.3 由 `scripts/build.py` 自动探测宏后编译（默认回归版本 3.3.4 即属该区间）
+- **Dart 3.13 单快照**：3.13 起 AOT 镜像只导出一个 `_kDartSnapshotData` 符号（旧版是 `_kDartVmSnapshotData` + `_kDartIsolateSnapshotData`）。构建时 `pch.h` 按探测到的符号名自动定义 `BLUTTER_DART_SINGLE_SNAPSHOT`，闭包布局判定（`blutter/src/ClosureMatcher.h`）据此在「固定字段偏移」与「`elements[]` 索引」之间切换，3.12 及更早的行为保持不变。新增 3.13 字段时沿用 `blutter/src/ClosureLayout.h` 的索引模型，勿再用 `#ifndef AOT_*` 兜底（那些符号是 `constexpr` 变量，`#ifndef` 恒为真）
 - **解析健壮性**：SIMD typed array（`Float32x4` / `Int32x4` / `Float64x2`）与未处理的内部类不再中止整次解析，分别输出元素值 / `UnhandledClass(name, cid=N)` 占位；手工 cmake 构建会在 `find_package` 后自动探测 `HAS_TYPE_REF` / `HAS_RECORD_TYPE`，避免调用方漏传宏导致 `Invalid abstract type` 中止（`scripts/build.py` 显式传值时以后者为准）
 - **输出目录**：运行 blutter 后生成 `asm/`（反汇编；加 `-p` 时每个函数另含 `// pseudo:` 伪代码注释段）、`objs.txt` / `pp.txt`（Object Pool 转储）；`blutter_frida.js`（Frida 脚本，Android 手机端 hook 用）仅解析安卓的目标生成，解析 Windows 桌面 `app.so` 的目标不生成
 

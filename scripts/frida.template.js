@@ -166,14 +166,88 @@ function getDartTypedArrayValues(ptr, cls, elementSize, readValFn) {
     return vals;
 }
 
-function getDartClosure(ptr, cls) {
+function getDartClosure(ptr, cls, depthLeft = MaxDepth) {
     let ep = ptr.add(cls.epOffset).readPointer();
     let fnName = 'unknown';
     if (libapp !== null) {
         let offset = ep.sub(libapp);
         fnName = 'fn_' + offset.toString(16);
     }
-    return `Closure(${fnName})`;
+    const captured = getDartClosureCaptures(ptr, cls, depthLeft);
+    if (captured === null || captured === undefined)
+        return `Closure(${fnName})`;
+    // Keep the entry-point label first so the output stays grep-able by fn_<hex>.
+    return `Closure(${fnName}) ${JSON.stringify(captured)}`;
+}
+
+// Reads the variables a closure captured. The closure points at a Context whose
+// elements[] hold the captured values; each Context also links to its parent, so
+// variables captured by an enclosing function live one level up. Returns null
+// when the closure captures nothing or the layout is unknown.
+function getDartClosureCaptures(ptr, cls, depthLeft) {
+    if (depthLeft <= 0 || typeof ContextElementsStartOffset === 'undefined')
+        return null;
+    const ctxPtr = getClosureContext(ptr, cls);
+    if (ctxPtr === null || ctxPtr.isNull())
+        return null;
+    return readContextValues(ctxPtr, depthLeft, 0);
+}
+
+// A compressed pointer is a 32-bit heap offset; reading it as a word and taking
+// the low 32 bits is what decompressPointer/getTaggedObjectValue expect.
+function makeCompressedPointer(raw) {
+    // Frida's ptr() builds a NativePointer from a JS number; keep it here so no
+    // function parameter can shadow it.
+    return ptr(raw);
+}
+
+function readCompressedWord(addr) {
+    return makeCompressedPointer(addr.readU32());
+}
+
+// A null parent is a pointer to the Null object, not a zero word, so the parent
+// link is validated by its class id.
+function isContextPointer(rawPtr) {
+    try {
+        if (rawPtr.isNull())
+            return false;
+        return getObjectCid(decompressPointer(rawPtr).sub(1)) === CidContext;
+    } catch (e) {
+        return false;
+    }
+}
+
+function readContextValues(ctxPtr, depthLeft, level) {
+    if (level > 4)
+        return undefined;
+    const ctx = decompressPointer(ctxPtr).sub(1);
+    const numVars = ctx.add(ContextNumVariablesOffset).readS32();
+    if (numVars <= 0 || numVars > 4096)
+        return undefined;
+    let values = {};
+    for (let i = 0; i < numVars; i++) {
+        const slot = ctx.add(ContextElementsStartOffset + i * ContextElementSize);
+        const elem = readCompressedWord(slot);
+        const [tptr, ocls, fieldValue] = getTaggedObjectValue(elem, depthLeft - 1);
+        if (ocls.id === CidSmi) {
+            values[`ctx_${i}!Smi`] = fieldValue;
+        }
+        else if (ocls.id !== CidNull) {
+            const typeArgs = getDartTypeArguments(decompressPointer(elem).sub(1), ocls);
+            const typeSuffix = typeArgs === null ? '' : `<${typeArgs}>`;
+            values[`ctx_${i}!${ocls.name}${typeSuffix}@${tptr.toString().slice(2)}`] = fieldValue;
+        }
+        else if (ShowNullField) {
+            values[`ctx_${i}`] = fieldValue;
+        }
+    }
+    const parentRaw = readCompressedWord(ctx.add(ContextParentOffset));
+    if (isContextPointer(parentRaw)) {
+        const parentValues = readContextValues(parentRaw, depthLeft - 1, level + 1);
+        if (parentValues !== undefined)
+            values[`parent_ctx${level + 1}`] = parentValues;
+    }
+    return values;
 }
 
 // Context offset of this closure (untagged). Dart 3.13 moved the context into the
@@ -184,13 +258,18 @@ function getClosureContextOffset(ptr, cls) {
     if (libapp === null) return -1;
     let ep = ptr.add(cls.epOffset).readPointer();
     let off = ClosureContextOffsets[ep.sub(libapp).toString(16)];
-    return off === undefined ? -1 : off;
+    if (off !== undefined)
+        return off;
+    // Before Dart 3.13 the context sits at one fixed field for every closure, and
+    // the class table already carries that offset.
+    return typeof cls.contextOffset === 'number' ? cls.contextOffset : -1;
 }
 
-function getClosureContext(ptr, cls) {
-    let off = getClosureContextOffset(ptr, cls);
+function getClosureContext(objPtr, cls) {
+    let off = getClosureContextOffset(objPtr, cls);
     if (off < 0) return null;
-    return ptr.add(off).readPointer();
+    // Compressed-pointer build: the context slot itself is a 32-bit heap offset.
+    return makeCompressedPointer(objPtr.add(off).readU32());
 }
 
 function getDartLinkedHashData(ptr, cls, depthLeft, isMap) {
@@ -279,7 +358,7 @@ function getObjectValue(ptr, cls, depthLeft = MaxDepth) {
     case CidInt64Array:
         return getDartTypedArrayValues(ptr, cls, 8, (p) => p.readS64());
     case CidClosure:
-        return getDartClosure(ptr, cls);
+        return getDartClosure(ptr, cls, depthLeft);
     case CidSet:
         return getDartSet(ptr, cls, depthLeft);
     case CidMap:

@@ -134,6 +134,7 @@ void FridaWriter::Create(const char* filename)
 	of << "const CidSet = " << dart::kSetCid << ";\n";
 	of << "const CidMap = " << dart::kMapCid << ";\n";
 	of << "const CidClosure = " << dart::kClosureCid << ";\n";
+	of << "const CidContext = " << dart::kContextCid << ";\n";
 	of << "const CidUint8Array = " << dart::kTypedDataUint8ArrayCid << ";\n";
 	of << "const CidInt8Array = " << dart::kTypedDataInt8ArrayCid << ";\n";
 	of << "const CidUint16Array = " << dart::kTypedDataUint16ArrayCid << ";\n";
@@ -149,6 +150,13 @@ void FridaWriter::Create(const char* filename)
 	of << "const TypeArgumentsLengthOffset = " << AOT_TypeArguments_length_offset << ";\n";
 	of << "const TypeArgumentsTypesOffset = " << AOT_TypeArguments_types_offset << ";\n";
 	of << "const TypeArgumentsOffset = " << AOT_Type_arguments_offset << ";\n";
+	// Context layout: captured variables live in Context.elements[], reached through
+	// the closure's context pointer. The offsets follow the snapshot's Dart version.
+	of << "const ContextNumVariablesOffset = " << AOT_Context_num_variables_offset << ";\n";
+	of << "const ContextParentOffset = " << AOT_Context_parent_offset << ";\n";
+	of << "const ContextElementsStartOffset = " << AOT_Context_elements_start_offset << ";\n";
+	of << "const ContextElementSize = " << AOT_Context_element_size << ";\n";
+
 	of << "const TypeFlagsOffset = " << AOT_AbstractType_flags_offset << ";\n";
 	of << "const TypeClassIdShift = " << (int)dart::UntaggedType::TypeStateBits::kNextBit << ";\n";
 	of << "const TypeClassIdBits = " << (int)dart::UntaggedObject::ClassIdTag::bitsize() << ";\n";
