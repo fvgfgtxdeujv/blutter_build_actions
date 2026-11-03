@@ -1,33 +1,12 @@
 # User Instruction Memory
 
-This file records user instructions, preferences, and teachings for reference in future interactions.
+本文件记录用户指令、偏好与项目知识，供后续会话参考。新增前先查重，重复则合并并更新日期。
 
-## Format
+## 条目格式
 
-### User Instruction Entry
-User instruction entries should follow this format:
-
-[User Instruction Summary]
-- Date: [YYYY-MM-DD]
-- Context: [Mentioned scenario or time]
-- Instructions:
-  - [Content of user teaching or instruction, described line by line]
-
-### Project Knowledge Entry
-Entries discovered by the Agent during task execution should follow this format:
-
-[Project Knowledge Summary]
-- Date: [YYYY-MM-DD]
-- Context: Discovered by Agent while performing [specific task description]
-- Category: [Operations & Deployment|Build Methods|Testing Methods|Troubleshooting & Debugging|Workflow & Collaboration|Environment Configuration]
-- Instructions:
-  - [Specific knowledge points, described line by line]
-
-## Deduplication Strategy
-- Before adding a new entry, check for similar or identical instructions.
-- If a duplicate is found, skip the new entry or merge it with the existing one.
-- When merging, update the context or date information.
-- This helps avoid redundant entries and keeps the memory file tidy.
+- `[User Instruction Summary]` / `[Project Knowledge Summary]`，后接 `- Date`（YYYY-MM-DD）、`- Context`、`- Category`、`- Instructions:` 下的逐条说明。
+- Category 取值：Operations & Deployment | Build Methods | Testing Methods | Troubleshooting & Debugging | Workflow & Collaboration | Environment Configuration。
+- 只记录「如何做」，不记录「做了什么」；可从代码或其它文档直接获得的内容不记。
 
 ## Entries
 
@@ -44,38 +23,18 @@ Entries discovered by the Agent during task execution should follow this format:
 - Context: Discovered by Agent while adapting blutter to parse an obfuscated APK
 - Category: Build Methods & Environment Configuration
 - Instructions:
-  - blutter 主工程为第三方定制版 /workspace/blutter（含 x64 扩展，src/ 平铺，文件与官方版有差异不能直接覆盖）；官方版源码仅存于其 git 分支 `260824-feat-obfuscated-size-recovery`，本地 /tmp 副本已清理
-  - 构建与运行必须用 background terminal 工具（编译 memory_percent=30 + timeout 600000ms；完整解析 memory_percent=30 + timeout 1200000ms），不得用普通 bash 直接跑
-  - 构建：cd /tmp/opencode/workspace_build/blutter_dartvm3.3.4_android_arm64 && ninja -j4（第三方版构建目录，删除后需重新 cmake 配置）
-  - 运行必须使用构建目录下同名二进制（不是 bin/ 下的旧版）
-  - 完整解析输出加 stdbuf -oL -eL 分行缓冲，日志约 2-3 分钟，成功以 EXIT=0 且出现 "Generating Frida script" 为标志
-  - 输入 libapp.so 唯一：/tmp/opencode/apk_extract/lib/arm64-v8a/libapp.so；输出目录每次用新路径便于对比
-  - 解析输出中带 `Analysis error at line ...` 的 InsnException 打印属预期（单个函数分析退化），程序不崩溃即正常；真正致命的是未捕获异常 terminate（需 gdb 定位）
-  - 第三方版构建的 HAS_RECORD_TYPE 自 2026-09-17 起由 blutter/CMakeLists.txt 探测 dartvm class_id.h 自动确定（见 2026-09-17 条目）；在自动探测加入前，手工构建缺 -DHAS_RECORD_TYPE=1 会在 DartTypes.cpp FATAL "Invalid abstract type" 崩溃（gdb 栈：loadFromObjectPool → DartTypeDb::FindOrAdd）
-  - 第三方版源码目录需含 scripts/frida.template.js（从官方版复制），并在运行 CWD 放 scripts 软链（FridaWriter 按 exe 目录→父目录→CWD 顺序找模板，否则 copy_file 报 No such file）；该副本已随清理删除，如需本地运行可从仓库根 /workspace/scripts/frida.template.js 复制
-  - 构建依赖 /workspace/packages（已由 symlink 转为真实目录，含 dartvm3.3.4_android_arm64 头文件与静态库），find_package 从 `../packages` 相对源码目录定位
+  - blutter 主工程为定制版 `/workspace/blutter`（含 x64 扩展，src 平铺），与官方版有差异不可直接覆盖；官方版源码仅存于其 git 分支 `260824-feat-obfuscated-size-recovery`。
+  - 构建必须用 background terminal 工具，不得用普通 bash；运行须使用构建目录下的同名二进制，不是 `bin/` 里的旧版。
+  - 成功标志：arm64/android 构建打印 `Generating Frida script`，x64/NO_FRIDA 构建只到 `Generating application assemblies`。
+  - 运行 CWD 必须能定位 `scripts/frida.template.js`（FridaWriter 按 exe 目录 → 父目录 → CWD 顺序查找），否则末尾 copy_file 报 No such file。
+  - 输出里 `Analysis error at line ...`（InsnException）属单函数分析退化的预期噪声；未捕获异常 terminate 才是致命问题。
+  - `HAS_RECORD_TYPE` 自 2026-09-17 起由 `blutter/CMakeLists.txt` 探测 dartvm 的 class_id.h 自动确定；手工构建缺失会在 DartTypes.cpp 以 `Invalid abstract type` 中止。
 
-[Project Knowledge Summary]
-- Date: 2026-08-19
-- Context: Discovered by Agent while adding ubuntu_22_windows / ubuntu_24_windows build targets to workflows（该目标已于 2026-08-27 移除）
-- Category: Workflow & Collaboration
-- Instructions:
-  - GitHub Actions 的 jobs.<job_id>.name 不支持表达式求值（${{ }} 会原样显示在 UI），本项目约定 job name 一律静态化，动态信息（构建目标等）通过 workflow 级 run-name 展示。
-  - 判断产物源文件名时以 scripts/build.py 的 _arch_suffix 为准：aarch64→android_arm64、windows_x64→windows_x64、x86_64→linux_x64（x86_64 在 x64 宿主为非交叉编译，产物不带头文件后缀）。
-  - 定制版 blutter.py 的下载 base 必须与解析目标一致（blutter_dartvm<ver>_{os_name}_{arch}），曾因硬编码 android_arm64 导致 windows_x64 产物无法自动下载。
-  - build.py 的 arch 目标拆为「产物架构（os/arch）」与「解析架构（blutter_arch，决定编哪套 CodeAnalyzer/Disassembler）」两维；blutter_arch=x64 时 CMake 传 -DNO_FRIDA=1（不生成 frida.js）。ubuntu_*_windows 与 aarch64_windows 目标已于 2026-08-27 在 build-blutter.yml / build-dart-version.yml / build.py 中整体移除，保留 windows_android、windows_windows、ubuntu_22、ubuntu_24。
-
-[Project Knowledge Summary]
-- Date: 2026-08-31
-- Context: Discovered by Agent while performing arm64 semantic regression on blutter
-- Category: Build Methods & Troubleshooting & Debugging
-- Instructions:
-  - `libdartvm3.3.4_android_arm64.a`（及 dartvm aarch64 库）实际是 x86-64 机器码 + ARM64 语义宏（TARGET_ARCH_ARM64 / DART_COMPRESSED_POINTERS）：blutter 是解析器不执行 arm64，"android_arm64" 构建 = host x64 编译 + ARM64 宏控制对象布局/语义
-  - build.py 的 aarch64 目标依赖 cross toolchain（`-DCMAKE_TOOLCHAIN_FILE=cross/aarch64-toolchain.cmake`），本地无该文件时 cmake 直接失败；本地 arm64 语义回归应手动 cmake 构建
-  - 手动 arm64 语义构建：cmake 传 `-DBLUTTER_ARCH=arm64` + `-DDARTLIB=dartvm3.3.4_android_arm64`，C/C++ 编译器都要 clang-16（C 编译器若用 gcc 会因不认 `-stdlib=libc++` 在 ABI 探测阶段失败），`-DCMAKE_CXX_FLAGS=-stdlib=libc++ -DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++`
-  - arm64 语义回归测试输入唯一：/tmp/opencode/apk_extract/lib/arm64-v8a/libapp.so（winapp/app.so 是 windows 快照，arm64 版会报 "Snapshot not compatible" 属预期）
-  - 回归基线法：在 /workspace/blutter（独立 git 仓库）`git stash push` 未提交修改 → 编译基线版 → 跑同一 libapp.so → `git stash pop` → diff 输出目录；pp.txt / objs.txt 中 NativeFn/Closure 运行时地址（0x7f.. 等）每次运行不同属正常，objdump 原始反汇编应一致，asm/*.dart 输出增多为功能增强
-
+  - （arm64 语义回归）`libdartvm3.3.4_android_arm64.a`（及 dartvm aarch64 库）实际是 x86-64 机器码 + ARM64 语义宏（TARGET_ARCH_ARM64 / DART_COMPRESSED_POINTERS）：blutter 是解析器不执行 arm64，"android_arm64" 构建 = host x64 编译 + ARM64 宏控制对象布局/语义
+  - （arm64 语义回归）build.py 的 aarch64 目标依赖 cross toolchain（`-DCMAKE_TOOLCHAIN_FILE=cross/aarch64-toolchain.cmake`），本地无该文件时 cmake 直接失败；本地 arm64 语义回归应手动 cmake 构建
+  - （arm64 语义回归）手动 arm64 语义构建：cmake 传 `-DBLUTTER_ARCH=arm64` + `-DDARTLIB=dartvm3.3.4_android_arm64`，C/C++ 编译器都要 clang-16（C 编译器若用 gcc 会因不认 `-stdlib=libc++` 在 ABI 探测阶段失败），`-DCMAKE_CXX_FLAGS=-stdlib=libc++ -DCMAKE_EXE_LINKER_FLAGS=-stdlib=libc++`
+  - （arm64 语义回归）arm64 语义回归测试输入唯一：/tmp/opencode/apk_extract/lib/arm64-v8a/libapp.so（winapp/app.so 是 windows 快照，arm64 版会报 "Snapshot not compatible" 属预期）
+  - （arm64 语义回归）回归基线法：在 /workspace/blutter（独立 git 仓库）`git stash push` 未提交修改 → 编译基线版 → 跑同一 libapp.so → `git stash pop` → diff 输出目录；pp.txt / objs.txt 中 NativeFn/Closure 运行时地址（0x7f.. 等）每次运行不同属正常，objdump 原始反汇编应一致，asm/*.dart 输出增多为功能增强
 [Project Knowledge Summary]
 - Date: 2026-09-02
 - Context: Discovered by Agent while adding winapp regression samples
@@ -98,6 +57,10 @@ Entries discovered by the Agent during task execution should follow this format:
   - x64 matcher 移植坑：`A64::Register` 内部是别名索引 0..15，裸 `x86_reg`（RAX..R15 为 34..49）与它直接比较恒为 false；比较必须写 `A64::Register{ insn.ops(0).reg } == out_reg`。2026-10-19 修正 7 处后 `condition not matched` 从 4492 降到 162
   - `LoadInt32/Int64FromBoxOrSmi` 的 `[reg+reg+disp8]` 双倍地址形态：`sar reg,1` 后寄存器是 untagged 指针的一半，故 disp 取 `Mint::value_offset()`（8），不能再减 `kHeapObjectTag`；`BoxInt64` 慢路径可能被 `push fp/mov fp,SP ... mov SP,fp/pop fp` 包裹，池加载目标可能是 `TMP` 而非 `CODE_REG`
 
+  - （CI/构建目标）GitHub Actions 的 jobs.<job_id>.name 不支持表达式求值（${{ }} 会原样显示在 UI），本项目约定 job name 一律静态化，动态信息（构建目标等）通过 workflow 级 run-name 展示。
+  - （CI/构建目标）判断产物源文件名时以 scripts/build.py 的 _arch_suffix 为准：aarch64→android_arm64、windows_x64→windows_x64、x86_64→linux_x64（x86_64 在 x64 宿主为非交叉编译，产物不带头文件后缀）。
+  - （CI/构建目标）定制版 blutter.py 的下载 base 必须与解析目标一致（blutter_dartvm<ver>_{os_name}_{arch}），曾因硬编码 android_arm64 导致 windows_x64 产物无法自动下载。
+  - （CI/构建目标）build.py 的 arch 目标拆为「产物架构（os/arch）」与「解析架构（blutter_arch，决定编哪套 CodeAnalyzer/Disassembler）」两维；blutter_arch=x64 时 CMake 传 -DNO_FRIDA=1（不生成 frida.js）。ubuntu_*_windows 与 aarch64_windows 目标已于 2026-08-27 在 build-blutter.yml / build-dart-version.yml / build.py 中整体移除，保留 windows_android、windows_windows、ubuntu_22、ubuntu_24。
 [Project Knowledge Summary]
 - Date: 2026-09-02
 - Context: Discovered by Agent while fixing Windows memory mapping in ElfHelper.cpp
@@ -179,5 +142,6 @@ Entries discovered by the Agent during task execution should follow this format:
   - sysroot 构建：从 `http://ports.ubuntu.com/ubuntu-ports/pool/` 取 arm64 deb（`libc6_2.39`、`libgcc-s1`、`libstdc++6`（gcc-14）、`libicu74`、`libcapstone4`（universe）），`dpkg-deb -x` 解到同一目录；Ubuntu 合并 usr 后 loader 在 `usr/lib/ld-linux-aarch64.so.1`，须补 `ln -sfn usr/lib <sysroot>/lib` 才能被 `qemu-aarch64-static -L` 定位
   - 运行：在含 `scripts/frida.template.js` 的目录下执行 `qemu-aarch64-static -L <sysroot> -E LD_LIBRARY_PATH=<sysroot>/usr/lib/aarch64-linux-gnu <bin> -i <libapp.so> -o <out>`；成功打印 `Generating application assemblies` / `Generating Frida script`（3.5.4 样本产出 asm/ 515 文件 + objs.txt/pp.txt/ida_script/blutter_frida.js，约 6MB）
   - 发布源探测：Gitee 有 3.5.4（仅 `_22`/`_24` 两个 aarch64 资产，无 plain / `_win.exe`），GitHub `.../releases/download/3.5.4/...` 全 404；包内 `blutter.py` 在 Debian 上 `is_supported_environment()` 为 False 会跳过下载
+  - （2026-11-03）Frida 闭包捕获 dump：`FridaWriter` 现在输出 `CidContext` 与 `ContextNumVariablesOffset`/`ContextParentOffset`/`ContextElementsStartOffset`/`ContextElementSize`（全部来自 `AOT_Context_*`），模板据此沿 `Closure` → context → `Context.elements[]` 解码，再沿 `parent_` 递归最多 4 层。要点：① `num_variables_` 是裸 `int32_t`（用 `readS32()`），不是 Smi；② 压缩指针构建里 context 槽本身是 32 位堆偏移，必须 `readU32()` + `makeCompressedPointer()` 再交给 `decompressPointer`，x64 才用 `readPointer()`；③ 空 parent 指向 `Null` 对象而非零值，判定必须比对 `CidContext`（`isContextPointer`），否则会对 Null 递归；④ 3.13 之前没有逐函数偏移时回退 `cls.contextOffset`（`kClosureContextOffset`，3.13 下为 -1）。回归用 `node blutter/tests/test_frida_closure.js`（已接入 ctest，`node` 缺失时自动跳过）：用 `vm` 加载模板 + 假堆，覆盖压缩/绝对两种指针与上述回退分支。
   - （2026-10-29）自建 Dart 3.13.7 arm64 样本：`dartaotruntime <sdk>/bin/snapshots/frontend_server_aot.dart.snapshot --sdk-root <sdk>/lib/_internal/ --platform vm_platform_strong.dill --aot --tfa --target-os=android --output-dill app_tfa.dill main.dart`，再 `gen_snapshot --snapshot-kind=app-aot-elf --elf=libapp.so --strip app_tfa.dill`。frontend_server 必须用 `dartaotruntime` 启动（直接 exec 会 SIGSEGV rc=139）。样本里的闭包要用**非 const 捕获**（如 `DateTime.now().millisecondsSinceEpoch`）否则 TFA 常量折叠/内联，闭包根本不会生成。`_22` 产物需 GLIBCXX_3.4.32 + GLIBC_2.34，且 Ubuntu 22 链接 `libicuuc.so.70`（noble 的 libicu74 不够），sysroot 必须自建 `lib`/`lib64`→`usr/lib` 软链；运行需在含 `scripts/frida.template.js` 的 CWD 下执行，否则末尾 copy_file 报 `No such file`。
   - 123pan WebDAV（`https://webdav.123pan.cn/webdav`）对凭据 `18796734807` Basic 鉴权返回 401（OPTIONS/PROPFIND 均 401），疑似需在网页端生成/刷新 WebDAV 专用密码
