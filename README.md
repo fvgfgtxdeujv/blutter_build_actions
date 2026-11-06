@@ -153,7 +153,7 @@ blutter_dartvm3.3.4_android_arm64 -i libapp.so -o out -p
 
 Frida 脚本会解析泛型实参：`List<int>`、`Map<String, int>` 等类型在实例字段的 key 中显示为 `off_18!List<int>@addr`，数组值非枚举地带上 `typeArguments` 属性；实例自身类型参数额外输出为 `typeArgs` 字段。
 
-Frida 脚本会解析闭包捕获的变量：dump 到闭包时先按 `ClosureContextOffsets` 取该函数的 context 偏移，再按 `Context.elements[]` 布局读出捕获值，沿 `Context.parent` 向上最多 4 层，输出形如 `Closure(fn_1156e4) {"ctx_0!Smi": 3}`；未捕获变量的闭包仍只输出 `Closure(fn_xxx)`。Dart 3.13 把 context 内联进变长 `Closure.elements[]`，因此偏移逐函数不同（旧版本是固定字段，回退用类表里的 `contextOffset`）。
+Frida 脚本会解析闭包捕获的变量：dump 到闭包时先按 `ClosureContextOffsets` 取该函数的 context 偏移，再按 `Context.elements[]` 布局读出捕获值，沿 `Context.parent` 向上最多 4 层，输出形如 `Closure(fn_1156e4) {"ctx_0!Smi":3}`；未捕获变量的闭包仍只输出 `Closure(fn_xxx)`。Dart 3.13 把 context 内联进变长 `Closure.elements[]`，因此偏移逐函数不同（旧版本是固定字段，回退用类表里的 `contextOffset`）。
 
 ## 其他
 
